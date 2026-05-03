@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from github_tool import fetch_public_repositories
-from hr_onboarding_graph import continue_conversation, missing_fields, start_conversation
+from hr_onboarding_graph import continue_conversation, generate_dynamic_suggestions, missing_fields, start_conversation
 from resume_parser import parse_resume_pdf
 
 
@@ -106,6 +106,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 "missing_fields": missing_fields(state),
                 "collected_info": state.get("collected_info", {}),
                 "onboarding_data": _hr_onboarding_data(state),
+                "suggested_replies": generate_dynamic_suggestions(state, state.get("current_field")),
             },
         )
 
@@ -166,6 +167,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 "missing_fields": missing_fields(state),
                 "collected_info": state.get("collected_info", {}),
                 "onboarding_data": _hr_onboarding_data(state),
+                "suggested_replies": generate_dynamic_suggestions(state, state.get("current_field")),
             },
         )
 

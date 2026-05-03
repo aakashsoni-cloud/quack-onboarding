@@ -2,7 +2,6 @@ const resumeJson = document.querySelector("#resumeJson");
 const startButton = document.querySelector("#startButton");
 const statusText = document.querySelector("#status");
 const chatLog = document.querySelector("#chatLog");
-const remainingBadge = document.querySelector("#remainingBadge");
 const answerForm = document.querySelector("#answerForm");
 const answerInput = document.querySelector("#answerInput");
 const sendButton = document.querySelector("#sendButton");
@@ -12,21 +11,10 @@ const resumeFile = document.querySelector("#resumeFile");
 const candidateSnapshot = document.querySelector("#candidateSnapshot");
 const collectedGrid = document.querySelector("#collectedGrid");
 const repoList = document.querySelector("#repoList");
+const uploadOverlay = document.querySelector("#uploadOverlay");
 
 let sessionId = null;
-
-const replySuggestions = {
-  github_profile: ["I do not have GitHub", "github.com/myusername", "I will share it later"],
-  target_role: ["Backend Developer", "Full-stack Developer", "ML Engineer", "Technical Lead"],
-  seniority_preference: ["Junior", "Mid-level", "Senior", "Lead"],
-  core_strengths: ["Python, APIs, databases", "Frontend and backend", "LLM apps and automation"],
-  domain_preference: ["SaaS products", "AI tools", "Fintech", "Open to any domain"],
-  project_depth: ["Built APIs end to end", "Owned frontend and backend", "Worked on LLM integrations"],
-  job_search_priority: ["Learning and growth", "Better compensation", "Remote work", "Stable long-term role"],
-  work_mode_location: ["Remote from India", "Hybrid in Bengaluru", "Open to relocation", "Office-based"],
-  availability: ["Immediate", "15 days", "30 days", "60 days"],
-  compensation_expectation: ["As per company standards", "8-10 LPA", "12-15 LPA", "Open to discuss"],
-};
+let isConversationComplete = false;
 
 const signalLabels = {
   github_profile: "GitHub",
@@ -80,13 +68,22 @@ function renderCandidateSections(data) {
   const repos = candidate.public_repositories || [];
 
   candidateSnapshot.innerHTML = "";
+  
+  let workHistory = "None found";
+  if (candidate.work_experience && Array.isArray(candidate.work_experience) && candidate.work_experience.length > 0) {
+    workHistory = candidate.work_experience.map(exp => `${exp.role || "Role"} at ${exp.company || "Company"} (${exp.duration || "Duration"})`).join("\n");
+  }
+
   candidateSnapshot.append(
     renderMetric("Name", candidate.name),
     renderMetric("Latest role", candidate.latest_role),
     renderMetric("Experience", candidate.experience_level === "Fresher" ? "Fresher" : (candidate.experience_years ? `${candidate.experience_years} years` : "Fresher")),
+    renderMetric("Level", candidate.experience_category || candidate.experience_level || "Not detected"),
+    renderMetric("Work History", workHistory),
     renderMetric("Skills", candidate.skills),
     renderMetric("Email", candidate.email),
-    renderMetric("GitHub", candidate.github_profile)
+    renderMetric("GitHub", candidate.github_profile),
+    renderMetric("Analysis", candidate.experience_analysis)
   );
 
   collectedGrid.innerHTML = "";
@@ -123,13 +120,12 @@ function renderCandidateSections(data) {
   onboardingData.textContent = JSON.stringify(data || {}, null, 2);
 }
 
-function renderSuggestedReplies(currentField, isComplete) {
+function renderSuggestedReplies(suggestions) {
   suggestedReplies.innerHTML = "";
-  if (isComplete || !currentField) {
+  if (!suggestions || !suggestions.length) {
     return;
   }
 
-  const suggestions = replySuggestions[currentField] || [];
   for (const suggestion of suggestions) {
     const chip = document.createElement("button");
     chip.className = "reply-chip";
@@ -144,14 +140,11 @@ function renderSuggestedReplies(currentField, isComplete) {
 }
 
 function setConversationState(payload) {
-  remainingBadge.textContent = payload.is_complete
-    ? "Complete"
-    : `${payload.missing_fields.length} signals left`;
-  remainingBadge.dataset.state = payload.is_complete ? "complete" : "active";
+  isConversationComplete = payload.is_complete;
   answerInput.disabled = payload.is_complete;
   sendButton.disabled = payload.is_complete;
   renderCandidateSections(payload.onboarding_data);
-  renderSuggestedReplies(payload.current_field, payload.is_complete);
+  renderSuggestedReplies(payload.is_complete ? [] : (payload.suggested_replies || []));
   addMessage("hr", payload.message);
 }
 
@@ -196,9 +189,17 @@ function fileToBase64(file) {
   });
 }
 
+function hideUploadOverlay() {
+  if (uploadOverlay) {
+    uploadOverlay.style.display = "none";
+  }
+  answerForm.style.display = "";
+}
+
 async function startOnboarding({ automatic = false } = {}) {
   setStatus("");
-  chatLog.innerHTML = "";
+  hideUploadOverlay();
+  chatLog.querySelectorAll(".message").forEach(m => m.remove());
   sessionId = null;
   suggestedReplies.innerHTML = "";
 
@@ -240,6 +241,7 @@ resumeFile.addEventListener("change", async () => {
 
   try {
     resumeFile.disabled = true;
+    hideUploadOverlay();
     addMessage("hr", "Reading the resume PDF now. I will extract the candidate profile and start onboarding automatically.");
     const fileBase64 = await fileToBase64(file);
     const payload = await postJson("/api/resume/parse", {
@@ -282,10 +284,9 @@ answerForm.addEventListener("submit", async (event) => {
   } catch (error) {
     setStatus(error.message);
   } finally {
-    const complete = remainingBadge.dataset.state === "complete";
-    sendButton.disabled = complete;
-    answerInput.disabled = complete;
-    if (!complete) {
+    sendButton.disabled = isConversationComplete;
+    answerInput.disabled = isConversationComplete;
+    if (!isConversationComplete) {
       answerInput.focus();
     }
   }
@@ -296,6 +297,5 @@ renderResumePreview();
 window.addEventListener("load", () => {
   if (!hasAutoStarted) {
     hasAutoStarted = true;
-    addMessage("hr", "Upload a candidate resume PDF from the chat bar. I will parse it automatically, review GitHub if listed, then ask only missing or doubtful job-match questions.");
   }
 });

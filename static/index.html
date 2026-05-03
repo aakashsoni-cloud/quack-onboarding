@@ -1,99 +1,115 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Quack | Candidate Onboarding</title>
-    <link rel="stylesheet" href="/styles.css" />
-  </head>
-  <body>
-    <main class="quack-shell">
-      <section class="chat-column">
-        <header class="brand-card">
-          <img class="mascot" src="/quack-mascot.svg" alt="Quack mascot" />
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Quack | Candidate Onboarding</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+
+<body>
+  <main class="quack-shell">
+    <section class="chat-column">
+      <header class="brand-card">
+        <img class="mascot" src="/quack-mascot.svg" alt="Quack mascot" />
+        <div>
+          <p class="eyebrow">Quack</p>
+          <h1>Candidate onboarding</h1>
+          <p class="brand-copy">A mascot-led recruiter that turns resumes into job-match signals.</p>
+        </div>
+      </header>
+
+      <section class="chat-panel">
+        <div class="chat-title">
           <div>
-            <p class="eyebrow">Quack</p>
-            <h1>Candidate onboarding</h1>
-            <p class="brand-copy">A mascot-led recruiter that turns resumes into job-match signals.</p>
+            <p class="eyebrow">Onboarding Chat</p>
+            <h2>Quack asks like a recruiter</h2>
           </div>
-          <span id="remainingBadge" class="status-pill">Not started</span>
-        </header>
-
-        <section class="chat-panel">
-          <div class="chat-title">
-            <div>
-              <p class="eyebrow">Onboarding Chat</p>
-              <h2>Quack asks like a recruiter</h2>
-            </div>
-          </div>
-          <div id="chatLog" class="chat-log"></div>
-          <form id="answerForm" class="answer-form">
-            <label class="upload-chip" for="resumeFile">Upload resume PDF</label>
+        </div>
+        <div id="chatLog" class="chat-log">
+          <div id="uploadOverlay" class="upload-overlay">
+            <div class="upload-overlay-icon">📄</div>
+            <h3>Upload your resume to get started</h3>
+            <p>Quack will parse your PDF, review your profile, and begin the onboarding conversation.</p>
+            <label class="upload-btn" for="resumeFile">
+              <span class="upload-btn-icon">⬆</span>
+              Upload Resume PDF
+            </label>
             <input id="resumeFile" class="hidden-file" type="file" accept="application/pdf,.pdf" />
-            <div id="suggestedReplies" class="suggested-replies"></div>
-            <input id="answerInput" type="text" placeholder="Answer Quack..." disabled />
-            <button id="sendButton" type="submit" disabled>Send</button>
-          </form>
-        </section>
-      </section>
-
-      <aside class="info-column">
-        <section class="tool-card setup-card">
-          <div class="section-header">
-            <div>
-              <p class="eyebrow">Candidate Setup</p>
-              <h2>Resume intake</h2>
-            </div>
-            <button id="startButton" type="button">Restart onboarding</button>
           </div>
+        </div>
+        <form id="answerForm" class="answer-form" style="display:none;">
+          <div id="suggestedReplies" class="suggested-replies"></div>
+          <input id="answerInput" type="text" placeholder="Answer Quack..." disabled />
+          <button id="sendButton" type="submit" disabled>Send</button>
+        </form>
+      </section>
+    </section>
 
-          <textarea id="resumeJson" spellcheck="false" placeholder="Parsed resume data will appear here after PDF upload."></textarea>
-          <p id="status" class="status"></p>
-        </section>
-
-        <div class="insight-grid">
-          <section class="tool-card">
-            <div class="section-header">
-              <div>
-                <p class="eyebrow">Live Candidate</p>
-                <h2>Profile snapshot</h2>
-              </div>
-            </div>
-            <div id="candidateSnapshot" class="snapshot-grid"></div>
-          </section>
-
-          <section class="tool-card">
-            <div class="section-header">
-              <div>
-                <p class="eyebrow">HR Signals</p>
-                <h2>Collected job-fit details</h2>
-              </div>
-            </div>
-            <div id="collectedGrid" class="signal-grid"></div>
-          </section>
-
-          <section class="tool-card repo-section">
-            <div class="section-header">
-              <div>
-                <p class="eyebrow">Repository Signal</p>
-                <h2>Public GitHub work</h2>
-              </div>
-            </div>
-            <div id="repoList" class="repo-list"></div>
-          </section>
+    <aside class="info-column">
+      <section class="tool-card setup-card">
+        <div class="section-header">
+          <div>
+            <p class="eyebrow">Candidate Setup</p>
+            <h2>Resume intake</h2>
+          </div>
+          <button id="startButton" type="button">Restart onboarding</button>
         </div>
 
-        <section class="tool-card raw-card">
+        <textarea id="resumeJson" spellcheck="false"
+          placeholder="Parsed resume data will appear here after PDF upload."></textarea>
+        <p id="status" class="status"></p>
+      </section>
+
+      <div class="insight-grid">
+        <section class="tool-card">
           <div class="section-header">
             <div>
-              <p class="eyebrow">Raw Data</p>
-              <h2>HR onboard record</h2>
+              <p class="eyebrow">Live Candidate</p>
+              <h2>Profile snapshot</h2>
             </div>
           </div>
-          <pre id="onboardingData">{}</pre>
+          <div id="candidateSnapshot" class="snapshot-grid"></div>
         </section>
-      </aside>
-    </main>
-    <script src="/script.js"></script>
-  </body>
+
+        <section class="tool-card">
+          <div class="section-header">
+            <div>
+              <p class="eyebrow">HR Signals</p>
+              <h2>Collected job-fit details</h2>
+            </div>
+          </div>
+          <div id="collectedGrid" class="signal-grid"></div>
+        </section>
+
+        <section class="tool-card repo-section">
+          <div class="section-header">
+            <div>
+              <p class="eyebrow">Repository Signal</p>
+              <h2>Public GitHub work</h2>
+            </div>
+          </div>
+          <div id="repoList" class="repo-list"></div>
+        </section>
+      </div>
+
+      <section class="tool-card raw-card">
+        <div class="section-header">
+          <div>
+            <p class="eyebrow">Raw Data</p>
+            <h2>HR onboard record</h2>
+          </div>
+        </div>
+        <pre id="onboardingData">{}</pre>
+      </section>
+    </aside>
+  </main>
+  <script src="/script.js"></script>
+</body>
+
 </html>

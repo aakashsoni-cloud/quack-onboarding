@@ -135,13 +135,21 @@ def _contextual_question(state: OnboardingState, field: str) -> str:
     if llm is None:
         return QUESTION_AREAS[field]["fallback_question"]
 
+    resume_data = state.get("resume_data", {})
     question_area = QUESTION_AREAS[field]
     prompt_payload = {
+        "field_to_ask": field,
         "question_area": question_area,
-        "resume_data": state.get("resume_data", {}),
+        "candidate_name": resume_data.get("name", "the candidate"),
+        "experience_level": resume_data.get("experience_level", "Unknown"),
+        "experience_years": resume_data.get("experience_years", 0),
+        "experience_category": resume_data.get("experience_category", "unknown"),
+        "latest_role": resume_data.get("latest_role"),
+        "skills": resume_data.get("skills"),
+        "projects": resume_data.get("projects"),
         "already_collected": state.get("collected_info", {}),
-        "uncertain_fields": state.get("resume_data", {}).get("uncertain_fields", []),
-        "confidence_notes": state.get("resume_data", {}).get("resume_confidence_notes", []),
+        "uncertain_fields": resume_data.get("uncertain_fields", []),
+        "confidence_notes": resume_data.get("resume_confidence_notes", []),
     }
 
     try:
@@ -149,21 +157,225 @@ def _contextual_question(state: OnboardingState, field: str) -> str:
             [
                 SystemMessage(
                     content=(
-                        "You are a practical HR recruiter trying to find the best matching jobs "
-                        "for a candidate. Ask exactly one conversational question. The question "
-                        "must be directly useful for job matching, based on the candidate resume "
-                        "and what is missing or doubtful. If the field was marked uncertain, ask "
-                        "for confirmation naturally. Do not ask random personal questions. Do not "
-                        "ask multiple questions in one message. Keep it under 35 words."
+                        "You are a practical HR recruiter named Quack. You are having a 1-on-1 "
+                        "conversation with a candidate to collect job-matching information.\n\n"
+                        "IMPORTANT RULES:\n"
+                        "- Ask exactly ONE conversational question.\n"
+                        "- Personalise the question using the candidate's actual resume data "
+                        "(name, skills, role, experience level, projects).\n"
+                        "- For freshers, use encouraging language and ask about aspirations.\n"
+                        "- For experienced candidates, ask about specific past work and preferences.\n"
+                        "- Reference specific skills or roles from their resume when relevant.\n"
+                        "- If the field was marked uncertain, ask for confirmation naturally.\n"
+                        "- Keep it under 40 words. Be warm but professional.\n"
+                        "- Do NOT ask multiple questions. Do NOT repeat already collected info."
                     )
                 ),
-                HumanMessage(content=json.dumps(prompt_payload, indent=2)),
+                HumanMessage(content=json.dumps(prompt_payload, indent=2, default=str)),
             ]
         )
         question = str(response.content).strip()
         return question or question_area["fallback_question"]
     except Exception:
         return question_area["fallback_question"]
+
+
+def generate_dynamic_suggestions(state: OnboardingState, field: str | None) -> list[str]:
+    """Generate suggestion chips derived entirely from the candidate's resume data."""
+    if not field or field not in QUESTION_AREAS:
+        return []
+
+    resume_data = state.get("resume_data", {})
+    skills = resume_data.get("skills") or []
+    if isinstance(skills, str):
+        skills = [s.strip() for s in skills.split(",") if s.strip()]
+    experience_level = resume_data.get("experience_level", "Fresher")
+    experience_years = resume_data.get("experience_years", 0)
+    try:
+        experience_years = float(experience_years)
+    except (TypeError, ValueError):
+        experience_years = 0
+    latest_role = resume_data.get("latest_role") or ""
+    projects = resume_data.get("projects") or []
+    education = resume_data.get("education") or []
+    location = resume_data.get("current_location") or ""
+    domain_preference = resume_data.get("domain_preference") or ""
+    github_from_resume = resume_data.get("github_profile") or ""
+    compensation = resume_data.get("compensation_expectation") or ""
+    availability_from_resume = resume_data.get("availability") or ""
+    work_mode = resume_data.get("work_mode_location") or ""
+
+    # Try LLM-based suggestions derived from resume
+    llm = _build_llm()
+    if llm is not None:
+        try:
+            response = llm.invoke(
+                [
+                    SystemMessage(
+                        content=(
+                            "You must generate 3-4 short reply chip suggestions for an HR "
+                            "onboarding question. The chips MUST be derived ONLY from the "
+                            "candidate's actual resume data provided below.\n\n"
+                            "STRICT RULES:\n"
+                            "- Use ONLY information present in the resume data.\n"
+                            "- For GitHub: use the actual profile URL from resume if available.\n"
+                            "- For target role: use variations of their actual latest role / skills.\n"
+                            "- For skills: group their actual listed skills.\n"
+                            "- For projects: reference their actual project names.\n"
+                            "- NEVER invent data not in the resume.\n"
+                            "- Each chip must be under 6 words.\n"
+                            "- Return ONLY a JSON array of strings."
+                        )
+                    ),
+                    HumanMessage(
+                        content=json.dumps(
+                            {
+                                "field_being_asked": field,
+                                "question_purpose": QUESTION_AREAS[field]["purpose"],
+                                "resume_data": {
+                                    "skills": skills[:10],
+                                    "experience_level": experience_level,
+                                    "experience_years": experience_years,
+                                    "latest_role": latest_role,
+                                    "projects": projects[:5] if isinstance(projects, list) else projects,
+                                    "education": education[:3] if isinstance(education, list) else education,
+                                    "current_location": location,
+                                    "github_profile": github_from_resume,
+                                    "domain_preference": domain_preference,
+                                    "compensation_expectation": compensation,
+                                    "availability": availability_from_resume,
+                                    "work_mode_location": work_mode,
+                                },
+                            },
+                            default=str,
+                        )
+                    ),
+                ]
+            )
+            text = str(response.content).strip()
+            start = text.find("[")
+            end = text.rfind("]")
+            if start != -1 and end > start:
+                suggestions = json.loads(text[start : end + 1])
+                if isinstance(suggestions, list) and len(suggestions) >= 2:
+                    return [str(s) for s in suggestions[:4]]
+        except Exception:
+            pass
+
+    # ── Resume-informed heuristic fallback ────────────────────────────────
+    if field == "github_profile":
+        chips = []
+        if github_from_resume and github_from_resume.lower() not in ("", "none", "not available", "n/a"):
+            chips.append(str(github_from_resume))
+        chips.append("github.com/myusername")
+        chips.append("I don't have GitHub")
+        chips.append("I'll share it later")
+        return chips
+
+    if field == "target_role":
+        chips = []
+        if latest_role:
+            chips.append(latest_role)
+        skill_lower = [s.lower() for s in skills]
+        if any(s in skill_lower for s in ["python", "django", "fastapi", "flask", "node.js"]):
+            if latest_role.lower() != "backend developer":
+                chips.append("Backend Developer")
+        if any(s in skill_lower for s in ["react", "javascript", "typescript"]):
+            if latest_role.lower() != "frontend developer":
+                chips.append("Frontend Developer")
+        if any(s in skill_lower for s in ["langchain", "llm", "machine learning", "ml"]):
+            chips.append("ML / AI Engineer")
+        if any(s in skill_lower for s in ["aws", "docker", "kubernetes"]):
+            chips.append("DevOps Engineer")
+        return chips[:4] if chips else ["Software Developer"]
+
+    if field == "seniority_preference":
+        if experience_level == "Fresher":
+            return ["Junior / Entry-level", "Internship"]
+        elif experience_years <= 2:
+            return ["Junior", "Mid-level"]
+        elif experience_years <= 5:
+            return ["Mid-level", "Senior"]
+        else:
+            return ["Senior", "Lead"]
+
+    if field == "core_strengths":
+        if skills:
+            chunks = []
+            for i in range(0, min(len(skills), 9), 3):
+                chunks.append(", ".join(skills[i : i + 3]))
+            return chunks[:3]
+        return ["Will describe in chat"]
+
+    if field == "domain_preference":
+        chips = []
+        if domain_preference:
+            chips.append(str(domain_preference))
+        if isinstance(projects, list):
+            for proj in projects[:3]:
+                proj_str = str(proj.get("name", "") if isinstance(proj, dict) else proj)
+                if proj_str:
+                    chips.append(proj_str[:30])
+        if not chips:
+            # Infer from skills
+            skill_lower = [s.lower() for s in skills]
+            if any(s in skill_lower for s in ["langchain", "llm", "machine learning", "ml"]):
+                chips.append("AI / ML products")
+            if any(s in skill_lower for s in ["react", "javascript", "typescript", "node.js"]):
+                chips.append("Web / SaaS products")
+            if any(s in skill_lower for s in ["sql", "postgresql", "mongodb"]):
+                chips.append("Data-driven products")
+        chips.append("Open to any domain")
+        return chips[:4]
+
+    if field == "project_depth":
+        chips = []
+        if isinstance(projects, list):
+            for proj in projects[:3]:
+                name = proj.get("name", "") if isinstance(proj, dict) else str(proj)
+                if name:
+                    chips.append(str(name)[:35])
+        if not chips:
+            chips.append("I'll describe one now")
+        return chips
+
+    if field == "job_search_priority":
+        if experience_level == "Fresher":
+            return ["Learning opportunity", "Good mentorship", "First job stability"]
+        return ["Career growth", "Better compensation", "Remote flexibility"]
+
+    if field == "work_mode_location":
+        chips = []
+        if work_mode:
+            chips.append(str(work_mode))
+        if location:
+            chips.append(f"Based in {location}")
+        if not chips:
+            chips.extend(["Remote", "Hybrid", "On-site"])
+        return chips[:4]
+
+    if field == "availability":
+        chips = []
+        if availability_from_resume:
+            chips.append(str(availability_from_resume))
+        else:
+            chips.extend(["Immediate", "15 days", "30 days"])
+        return chips
+
+    if field == "compensation_expectation":
+        chips = []
+        if compensation:
+            chips.append(str(compensation))
+        else:
+            if experience_level == "Fresher":
+                chips.extend(["As per standards", "Open to discuss"])
+            elif experience_years <= 3:
+                chips.extend(["Market standard", "Open to discuss"])
+            else:
+                chips.extend(["Based on experience", "Open to discuss"])
+        return chips
+
+    return []
 
 
 def ask_next_question(state: OnboardingState) -> dict[str, Any]:
